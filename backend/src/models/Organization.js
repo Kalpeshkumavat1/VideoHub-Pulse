@@ -64,7 +64,6 @@ const organizationSchema = new mongoose.Schema({
 });
 
 // Indexes
-organizationSchema.index({ slug: 1 });
 organizationSchema.index({ owner: 1 });
 
 const Organization = mongoose.model('Organization', organizationSchema);

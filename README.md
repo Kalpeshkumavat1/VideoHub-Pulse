@@ -184,45 +184,15 @@ pnpm install
 
 #### Backend Environment Variables
 
-Create a `.env` file in the `backend/` directory:
+Copy the example files and replace the placeholder values:
 
-```env
-# Server Configuration
-PORT=5000
-NODE_ENV=development
-
-# MongoDB
-MONGODB_URI=mongodb://localhost:27017/videohub
-
-# Redis
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-# JWT
-JWT_SECRET=your-super-secret-jwt-key-change-in-production
-JWT_EXPIRE=30d
-
-# CORS
-CORS_ORIGIN=http://localhost:5173,http://localhost:3000
-SOCKET_IO_CORS_ORIGIN=http://localhost:5173,http://localhost:3000
-
-# File Upload
-UPLOAD_DIR=./uploads
-MAX_FILE_SIZE=10737418240
-ALLOWED_VIDEO_TYPES=video/mp4,video/avi,video/mov,video/mkv,video/webm
-
-# Video Processing
-VIDEO_PROCESSING_DIR=./processed
-THUMBNAIL_DIR=./thumbnails
+```sh
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-#### Frontend Environment Variables
-
-Create a `.env` file in the `frontend/` directory:
-
-```env
-VITE_API_BASE_URL=http://localhost:5000/api
-```
+The frontend API URL is used at build time. For Docker deployments, pass it with
+the `VITE_API_BASE_URL` build argument as described in the Docker section below.
 
 ### Step 3: Start Services
 
@@ -272,21 +242,27 @@ The application will be available at:
 
 ## 🔐 Environment Variables
 
-### Backend Required Variables
+### Backend Variables
+
+See [`backend/.env.example`](./backend/.env.example) for the full list of
+supported backend settings and local defaults.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `PORT` | Server port | `5000` |
 | `MONGODB_URI` | MongoDB connection string | Required |
-| `REDIS_HOST` | Redis host | `localhost` |
-| `REDIS_PORT` | Redis port | `6379` |
+| `REDIS_URL` | Redis connection URL | `redis://localhost:6379` |
 | `JWT_SECRET` | JWT secret key | Required |
-| `JWT_EXPIRE` | JWT expiration time | `30d` |
-| `CORS_ORIGIN` | Allowed CORS origins | `http://localhost:5173` |
-| `UPLOAD_DIR` | Video upload directory | `./uploads` |
+| `JWT_EXPIRE` | JWT expiration time | `1d` |
+| `CORS_ORIGIN` | Allowed CORS origins | Local Vite and localhost origins |
 | `MAX_FILE_SIZE` | Maximum file size (bytes) | `10737418240` (10GB) |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name | Required for uploads |
+| `CLOUDINARY_API_KEY` | Cloudinary API key | Required for uploads |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret | Required for uploads |
 
 ### Frontend Required Variables
+
+See [`frontend/.env.example`](./frontend/.env.example).
 
 | Variable | Description | Default |
 |----------|-------------|---------|
@@ -1170,6 +1146,39 @@ socket.on('video:failed', (data) => {
 
 ## 🚢 Deployment
 
+### Docker
+
+Build the backend image from the repository root and provide its production
+environment variables when you run it (at minimum `MONGODB_URI`, `JWT_SECRET`,
+and the Cloudinary credentials):
+
+```bash
+docker build -t videohub-backend ./backend
+docker run --name videohub-backend -p 5000:5000 \
+  -e MONGODB_URI="your-mongodb-uri" \
+  -e JWT_SECRET="your-long-random-secret" \
+  -e CLOUDINARY_CLOUD_NAME="your-cloud-name" \
+  -e CLOUDINARY_API_KEY="your-api-key" \
+  -e CLOUDINARY_API_SECRET="your-api-secret" \
+  videohub-backend
+```
+
+Set `REDIS_URL` to your hosted Redis URL. MongoDB, Redis, and Cloudinary must
+be reachable from the backend container. Do not put secrets in the image.
+
+Build the frontend with the publicly reachable backend API URL, including `/api`.
+This value is embedded in the static frontend at build time:
+
+```bash
+docker build \
+  --build-arg VITE_API_BASE_URL="https://api.example.com/api" \
+  -t videohub-frontend ./frontend
+docker run --name videohub-frontend -p 8080:80 videohub-frontend
+```
+
+The frontend is then available at `http://localhost:8080`. Configure the backend
+`CORS_ORIGIN` for the deployed frontend origin.
+
 ### Backend Deployment
 
 1. **Environment Setup:**
@@ -1218,7 +1227,7 @@ socket.on('video:failed', (data) => {
 
 2. **Redis:**
    - Use Redis Cloud or self-hosted Redis
-   - Update `REDIS_HOST` and `REDIS_PORT` in backend `.env`
+   - Update `REDIS_URL` in backend `.env`
 
 ### File Storage
 
