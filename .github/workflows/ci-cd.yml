@@ -9,10 +9,16 @@ on:
     branches:
       - main
 
-permissions:
-  contents: read
+env:
+  AWS_REGION: ap-south-1
+  FRONTEND_REPOSITORY: videohub/frontend
+  BACKEND_REPOSITORY: videohub/backend
 
 jobs:
+
+  # ==========================================
+  # FRONTEND CI
+  # ==========================================
 
   frontend:
     name: Frontend CI
@@ -44,6 +50,10 @@ jobs:
         run: npm run build
 
 
+  # ==========================================
+  # BACKEND CI
+  # ==========================================
+
   backend:
     name: Backend CI
     runs-on: ubuntu-latest
@@ -69,3 +79,66 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+
+  # ==========================================
+  # DOCKER + ECR
+  # ==========================================
+
+  docker:
+    name: Build and Push Images
+
+    needs:
+      - frontend
+      - backend
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+
+      # AWS LOGIN
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::765959262335:role/Access-ECR-Pipeline
+          aws-region: ${{ env.AWS_REGION }}
+
+
+      # ECR LOGIN
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+
+      # FRONTEND
+      - name: Build frontend image
+        run: |
+          docker build \
+            -t ${{ steps.login-ecr.outputs.registry }}/${{ env.FRONTEND_REPOSITORY }}:${{ github.sha }} \
+            ./frontend
+
+      - name: Push frontend image
+        run: |
+          docker push \
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.FRONTEND_REPOSITORY }}:${{ github.sha }}
+
+
+      # BACKEND
+      - name: Build backend image
+        run: |
+          docker build \
+            -t ${{ steps.login-ecr.outputs.registry }}/${{ env.BACKEND_REPOSITORY }}:${{ github.sha }} \
+            ./backend
+
+      - name: Push backend image
+        run: |
+          docker push \
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.BACKEND_REPOSITORY }}:${{ github.sha }}
