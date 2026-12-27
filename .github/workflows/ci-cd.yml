@@ -152,7 +152,7 @@ jobs:
   # Deploy to ECS
   # ==========================================
 
-    deploy:
+  deploy:
     name: Deploy to ECS
     needs: docker
     if: github.event_name == 'push'
