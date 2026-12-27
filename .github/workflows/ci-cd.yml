@@ -147,3 +147,53 @@ jobs:
         run: |
           docker push \
             ${{ steps.login-ecr.outputs.registry }}/${{ env.BACKEND_REPOSITORY }}:${{ github.sha }}
+    
+  # ==========================================
+  # Deploy to ECS
+  # ==========================================
+
+    deploy:
+    name: Deploy to ECS
+    needs: docker
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        app: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::765959262335:role/Access-ECR-Pipeline
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: .aws/${{ matrix.app }}-task.json
+          container-name: ${{ matrix.app }}
+          image: 765959262335.dkr.ecr.ap-south-1.amazonaws.com/videohub/${{ matrix.app }}:${{ github.sha }}
+
+      - id: ecs
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: videohub
+          service: videohub-${{ matrix.app }}
+          wait-for-service-stability: true
+
+      - name: Confirm no rollback
+        run: |
+          current=$(aws ecs describe-services --cluster videohub \
+            --services videohub-${{ matrix.app }} \
+            --query 'services[0].taskDefinition' --output text)
+          test "$current" = "${{ steps.ecs.outputs.task-definition-arn }}"
+
+      - name: Health check
+        run: |
+          path=${{ matrix.app == 'backend' && '/health' || '/' }}
+          curl --fail --retry 5 --retry-delay 10 --retry-all-errors "$APP_URL$path"
