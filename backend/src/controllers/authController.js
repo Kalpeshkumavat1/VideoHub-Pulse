@@ -68,6 +68,7 @@ export const register = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error('Register error:', error);
     res.status(500).json({
       success: false,
       message: 'Server error during registration'
